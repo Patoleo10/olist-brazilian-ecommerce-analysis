@@ -1,155 +1,155 @@
 # Olist Brazilian E-Commerce — Project Documentation
 
-## 1. Project Background
+## 1. Project Scope
 
-For my second SQL portfolio project, I decided to work with the Olist Brazilian E-Commerce dataset.
+This project uses the Olist Brazilian E-Commerce dataset to investigate the business performance of an online marketplace.
 
-Unlike my previous retail sales project, this dataset contains several related tables covering different parts of an e-commerce business. It includes information about customers, orders, payments, products, sellers, deliveries, and customer reviews.
+Rather than looking at revenue alone, I wanted to understand a few areas that could affect the business:
 
-I wanted to use this opportunity to work with a larger, more realistic dataset and understand how the different parts of an online retail business fit together.
+- Customer purchasing behaviour
+- Sales and revenue trends
+- Product and category performance
+- Delivery performance
+- The relationship between delivery performance and customer satisfaction
 
-Rather than focusing only on writing SQL queries, I approached the project with business questions in mind. I wanted to understand customer purchasing behaviour, identify sales trends, investigate product performance, and see how delivery experiences relate to customer satisfaction.
+The analysis was carried out using MySQL and MySQL Workbench.
 
-**Tools used:** MySQL, MySQL Workbench and GitHub.
+## 2. Data Preparation and Structure
 
-## 2. Dataset and Preparation
+The dataset contains nine CSV files, which I loaded into MySQL as raw tables.
 
-The project uses nine CSV files from the Olist Brazilian E-Commerce dataset. I imported them into MySQL and created corresponding raw tables for analysis.
-
-| Dataset | Records |
+| Table | Records |
 |---|---:|
 | Customers | 99,441 |
 | Geolocation | 1,000,163 |
-| Order Items | 112,650 |
-| Order Payments | 103,886 |
-| Order Reviews | 99,224 |
+| Order items | 112,650 |
+| Order payments | 103,886 |
+| Order reviews | 99,224 |
 | Products | 32,951 |
 | Sellers | 3,095 |
-| Product Category Translation | 71 |
+| Product category translation | 71 |
 | Orders | 99,441 |
 
-Before starting the analysis, I checked the imported tables, reviewed record counts, and investigated data quality issues encountered during the import process.
+I used `LOAD DATA LOCAL INFILE` to load the CSV files. This gave me more control over the import process after encountering skipped records and column-mapping issues with the import wizard.
 
-One issue occurred while importing the reviews dataset, where a formatting problem affected the initial import. I corrected the import process and confirmed that the final table contained 99,224 records without import warnings.
+### Important table relationships
 
-I also paid attention to how the tables relate to one another. For example, an order can contain multiple order items and payment records, so joining these tables without first considering their level of detail can produce misleading totals.
+The analysis relied mainly on these relationships:
 
-This became an important consideration throughout the project.
+- Customers connect to orders through `customer_id`.
+- Orders connect to order items through `order_id`.
+- Order items connect to products through `product_id`.
+- Orders connect to payments and reviews through `order_id`.
 
----
+One important distinction was the level of detail in each table. An order can contain multiple items, payment records or review records. Joining these tables without considering their different levels of detail can multiply rows and distort totals.
+
+I therefore checked the grain of the data before calculating business metrics.
+
+### Data quality observations
+
+A few issues needed attention during preparation and analysis:
+
+- The review CSV initially produced a loading warning. I investigated the affected text and corrected the import process. The final review table contained 99,224 records.
+- Some delivery timestamp fields contained empty strings rather than SQL `NULL` values. I accounted for this when filtering records.
+- One order had no matching payment record. This explains why the payment analysis covered 99,440 orders rather than all 99,441 orders.
+- September and October 2018 had very few recorded orders compared with the preceding months. I treated these months as incomplete data coverage rather than normal business performance.
 
 ## 3. Customer Analysis
 
 ### Business question
 
-How many customers return to make additional purchases, and how does their spending compare with customers who purchase only once?
+How many customers made repeat purchases, and how did their spending compare with customers who purchased only once?
 
-I started by examining the relationship between `customer_id` and `customer_unique_id`.
+### SQL approach
 
-The distinction matters because a customer can have different customer records across orders, while `customer_unique_id` identifies the underlying customer.
+I joined the customers and orders tables using `customer_id`, then grouped purchases using `customer_unique_id`.
 
-After connecting the customers and orders tables, I identified 96,096 unique customers.
+This distinction mattered because `customer_id` identifies the customer record associated with an order, while `customer_unique_id` helps identify the same underlying customer across orders.
 
-Of these, 2,997 had made more than one purchase.
+I used `HAVING` to identify customers with more than one order.
 
-<text>⭐ **Key finding: Only approximately 3.12% of unique customers made repeat purchases.**</text>
+For the spending comparison, I first aggregated payment values at the order level. This prevented multiple payment records for one order from inflating customer spending when the tables were joined.
 
-I then investigated how much repeat customers spent compared with one-time customers. Since an order can have multiple payment records, I first aggregated payment values by `order_id` before joining the results to the customer data. This prevented payment rows from multiplying customer spending during the analysis.
+### Results
 
-The results were:
-
-| Customer Segment | Customers | Total Spending | Average Spending |
+| Customer group | Customers | Total spending | Average spending |
 |---|---:|---:|---:|
 | One-time customers | 93,098 | R$15,064,849.41 | R$161.82 |
 | Repeat customers | 2,997 | R$944,022.71 | R$314.99 |
 
-### What this tells us
+There were 96,096 unique customers in the customer analysis. Approximately 3.12% made repeat purchases.
 
-Although repeat customers represent a small part of the customer base, their average spending is almost twice that of one-time customers.
+### Interpretation
 
-One-time customers account for much more total spending because there are considerably more of them.
+Repeat customers represented a small proportion of the customer base, but their average spending was almost twice that of one-time customers.
 
-This suggests an opportunity to improve customer retention and encourage more first-time buyers to return. However, the analysis does not include acquisition or retention costs, so it cannot establish which strategy would be more profitable.
-
-**Customer analysis completed.**
-
----
+This suggests that encouraging customers to return could be an important opportunity for the business. However, the dataset does not include acquisition or retention costs, so I cannot determine whether one customer group is more profitable to serve.
 
 ## 4. Sales Analysis
 
 ### Business question
 
-How is sales performance changing over time, and is revenue growth driven more by order volume or average order value?
+How did sales perform over time, and was revenue growth driven more by order volume or average order value?
 
-I used the payment dataset to calculate total recorded payment value and average order value.
+### SQL approach
 
-Because the payment table contains multiple records for some orders, I first summed payment values by `order_id`. I then used the resulting order-level totals to calculate the overall figures.
+I used the order payments table to calculate recorded payment value. Since an order could have multiple payment records, I summed payments by `order_id` before calculating order-level metrics.
 
-The results were:
+I then grouped the results by month to compare:
 
-- Total recorded payment value: **R$16,008,872.12**
-- Orders with payment records: **99,440**
-- Average order value: **R$160.99**
+- Total revenue
+- Number of orders
+- Average order value (AOV)
 
-The orders table contains 99,441 records, while the payment aggregation contains 99,440 distinct orders. This difference comes from one order without a matching payment record. I therefore based the payment and AOV calculations on the 99,440 orders with payment records.
+For date filtering, I used a half-open date range where appropriate. This helped include all records within the intended period without accidentally excluding transactions later in the final day.
 
-### Sales trends over time
+### Results
 
-I examined monthly sales performance using the order purchase timestamp.
+The recorded payment value across orders with payment records was R$16,008,872.12.
 
-One thing that stood out was the sharp decline in recorded activity after August 2018:
+There were 99,440 orders with payment records, giving an average order value of R$160.99.
 
-| Month | Orders |
-|---|---:|
-| August 2018 | 6,512 |
-| September 2018 | 16 |
-| October 2018 | 4 |
+The recorded order dates ranged from September 2016 to October 2018. However, September and October 2018 contained only 16 and 4 orders respectively, compared with 6,512 orders in August 2018. I excluded those unusually sparse months from the main trend interpretation.
 
-Given how different these figures are from the preceding months, I treated September and October 2018 as incomplete periods rather than interpreting them as normal business performance.
+Across January 2017 to August 2018, revenue growth appeared to be driven more by order volume than by an increase in average order value.
 
-For the main growth analysis, I focused on January 2017 to August 2018.
+### November 2017 revenue increase
 
-### What drove revenue growth?
-
-I compared monthly revenue, order volume, and average order value to understand what was contributing most to changes in sales.
-
-The overall pattern showed that order volume increased more significantly than average order value. This suggested that revenue growth was driven primarily by an increase in the number of orders.
-
-November 2017 provided a particularly clear example.
+I compared October and November 2017 to understand the noticeable increase in revenue.
 
 | Metric | October 2017 | November 2017 |
 |---|---:|---:|
 | Orders | 4,631 | 7,544 |
-| Average Order Value | R$168.36 | R$158.39 |
+| Average order value | R$168.36 | R$158.39 |
 | Revenue | R$779,677.88 | R$1,194,882.80 |
 
-Orders increased by approximately 62.9%, while average order value declined by approximately 5.9%. Revenue nevertheless increased by approximately 53.3%.
+Orders increased by approximately 62.9%, while AOV decreased by approximately 5.9%. Revenue still increased by approximately 53.3%.
 
-### What this tells us
+### Interpretation
 
-The November increase was not driven by customers spending more per order. It was mainly the result of more orders being placed.
+The increase was primarily associated with a higher number of orders, not higher spending per order. This was an important distinction because revenue growth does not necessarily mean customers are spending more on each purchase.
 
-This was an important part of the analysis because looking at revenue alone would not explain what was actually behind the increase.
-
-**Sales analysis completed.**
-
----
-
-## 5. Product Category and Product-Level Analysis
+## 5. Product and Category Analysis
 
 ### Business question
 
-Which product categories contributed most to the increase in sales, and what was happening at the individual product level?
+Which product categories contributed most to sales, and what changed during the November 2017 increase?
 
-I connected the orders, order items, and products tables to examine category performance.
+### SQL approach
 
-For the comparison, I focused on October and November 2017, a period in which overall sales increased considerably.
+I joined orders, order items and products to connect purchases with product categories.
 
-I compared category revenue and order activity to identify which categories contributed to the change.
+I used `SUM(price)` to calculate category revenue. This represents the value of product items and excludes freight charges.
 
-Some notable increases in category revenue were:
+I also used `COUNT(DISTINCT order_id)` when counting orders by category. This was necessary because one order could contain several items from the same category.
 
-| Product Category | October Revenue | November Revenue | Revenue Increase |
+For the October-to-November comparison, I examined changes in both absolute values and percentages. Looking at only one of these measures could give an incomplete picture.
+
+### Category findings
+
+Some of the largest category revenue increases between October and November 2017 were:
+
+| Category | October revenue | November revenue | Revenue increase |
 |---|---:|---:|---:|
 | cama_mesa_banho | R$46,198.00 | R$89,412.54 | R$43,214.54 |
 | beleza_saude | R$41,915.72 | R$79,120.40 | R$37,204.68 |
@@ -157,214 +157,145 @@ Some notable increases in category revenue were:
 | relogios_presentes | R$65,959.53 | R$97,724.57 | R$31,765.04 |
 | brinquedos | R$34,633.01 | R$64,320.89 | R$29,687.88 |
 
-I also compared the percentage increase in category revenue. This was useful because a category with a smaller starting revenue could experience a larger percentage increase than a category with a higher starting revenue.
+The `moveis_decoracao` category had the highest percentage increase among these examples, at approximately 109.16%. However, `cama_mesa_banho` generated the largest absolute revenue increase.
 
-For the analysis, I used `COUNT(DISTINCT order_id)` when counting orders by category. This was necessary because one order could contain several items, potentially belonging to the same or different categories.
+### Category deep dive: ferramentas_jardim
 
-### A closer look at ferramentas_jardim
-
-After the category comparison, I investigated the `ferramentas_jardim` category in more detail.
-
-The number of orders increased from 214 in October to 433 in November, an increase of approximately 102.3%.
-
-However, revenue increased by approximately 76.96%, from R$25,978.74 to R$45,972.18.
-
-This meant revenue per order declined from approximately R$121.40 to R$106.17.
-
-I wanted to understand what might be behind this difference, so I looked at individual product activity.
+I investigated this category further to understand whether its growth was associated with more products being sold, changes in product prices, or a combination of both.
 
 | Metric | October 2017 | November 2017 |
 |---|---:|---:|
 | Orders | 214 | 433 |
 | Revenue | R$25,978.74 | R$45,972.18 |
-| Distinct products sold | 65 | 78 |
+| Revenue per order | R$121.40 | R$106.17 |
+| Distinct products | 65 | 78 |
 | Order-item records | 281 | 550 |
 
-The increase in order-item records was particularly interesting. A relatively small group of products accounted for most of the net increase in these records.
+The number of order-item records increased by 269. The four leading products accounted for 204 of that net increase, while the top ten accounted for 254.
 
-The top four products alone contributed approximately 75.8% of the net increase, while the top ten contributed approximately 94.4%.
+The average prices of the four leading products also fell by roughly 9.6% to 12.5%.
 
-I also noticed that the average prices of the four leading products declined between October and November, despite their increased activity.
+### Interpretation
 
-### What this tells us
+The category's growth was associated with a substantial increase in order activity and order-item records. The lower revenue per order suggests that the increase in order volume did not translate into higher revenue per order.
 
-The growth in this category was not evenly distributed across all products. Much of the increased activity came from a small group of products.
+The price reductions may have contributed to the increase in sales activity, but this analysis does not establish that they caused it.
 
-The lower average prices may have contributed to the increase in purchasing activity, but the analysis does not establish that price reductions caused the increase.
+One important limitation is that the order-items table records item lines, not the actual quantity of units sold. I therefore refer to these as order-item records rather than units.
 
-It also reinforced the importance of distinguishing between order-item records and units sold. The dataset does not provide a conventional quantity column in the order items table, so counting those records should not be interpreted as counting individual units.
-
-**Product analysis completed.**
-
----
-
-## 6. Delivery Performance Analysis
+## 6. Delivery Performance
 
 ### Business question
 
-How long does it take for customers to receive their orders, and how reliably are orders delivered within their estimated delivery dates?
+How long did orders take to reach customers, and how reliably did they arrive by the estimated delivery date?
 
-For this section, I used the purchase timestamp, actual delivery timestamp, and estimated delivery timestamp from the orders table.
+### SQL approach
 
-I first calculated the number of days between purchase and actual delivery for orders with valid delivery timestamps.
+I used the purchase timestamp, actual delivery timestamp and estimated delivery timestamp from the orders table.
 
-The results were:
+I excluded records without valid actual or estimated delivery timestamps. Since some missing timestamps were stored as empty strings, I filtered those explicitly.
+
+I used `TIMESTAMPDIFF` to calculate delivery duration and compared actual delivery dates with estimated delivery dates to classify orders as on time or late.
+
+### Overall results
 
 | Metric | Result |
 |---|---:|
-| Orders analysed | 96,476 |
+| Orders with valid delivery dates | 96,476 |
 | Average delivery duration | 12.09 days |
 | Median delivery duration | 10 days |
-| Shortest delivery duration | 0 days |
-| Longest delivery duration | 209 days |
+| On-time orders | 88,649 |
+| Late orders | 7,827 |
+| On-time delivery rate | 91.89% |
+| Late delivery rate | 8.11% |
 
-I used the median alongside the average because a small number of orders with unusually long delivery durations can influence the average.
+The minimum delivery duration was zero days. This means the purchase and delivery occurred on the same calendar date; it does not necessarily mean the order was delivered instantly.
 
-### On-time delivery performance
+### State-level observations
 
-Next, I compared actual delivery dates with estimated delivery dates.
+I compared delivery performance across customer states.
 
-An order was classified as on time if it arrived on or before its estimated delivery date. Otherwise, it was classified as late.
+Some states had relatively high on-time rates, including RO at 97.12%, AC at 96.25% and AM at 95.86%.
 
-The results were:
+Some of the lower rates included AL at 76.07%, MA at 80.33% and PI at 84.03%.
 
-| Delivery Status | Orders | Percentage |
-|---|---:|---:|
-| On time | 88,649 | 91.89% |
-| Late | 7,827 | 8.11% |
-| Total | 96,476 | 100% |
+The results also showed that a longer average delivery time did not always correspond to a lower on-time rate. For example, some states had longer delivery durations but relatively high on-time performance.
 
-<text>⭐ **Key finding: Approximately 91.89% of the analysed orders were delivered on time.**</text>
+### Interpretation
 
-### Differences across customer states
+Delivery speed and delivery reliability are related, but they are not the same measure.
 
-I also compared delivery performance across Brazilian states.
+An order can take longer to arrive and still be on time if the estimated delivery date allows for that longer journey. This is why I considered both actual delivery duration and performance against the estimated date.
 
-Some states recorded considerably higher on-time delivery rates than others.
-
-A few examples from the analysis:
-
-| State | Orders | On-time Orders | On-time Rate |
-|---|---:|---:|---:|
-| RO | 243 | 236 | 97.12% |
-| AC | 80 | 77 | 96.25% |
-| AM | 145 | 139 | 95.86% |
-| PR | 4,923 | 4,677 | 95.00% |
-| AL | 397 | 302 | 76.07% |
-| MA | 717 | 576 | 80.33% |
-| PI | 476 | 400 | 84.03% |
-
-I also looked at average actual delivery duration by state.
-
-Some states with longer average delivery times still recorded relatively high on-time delivery rates. For example, AM and AP had longer average delivery durations but also had generous estimated delivery windows.
-
-This highlighted an important distinction: delivering quickly and delivering within the promised timeframe are not the same thing.
-
-### What this tells us
-
-Overall delivery performance was strong, but there were clear differences across states.
-
-The results suggest that delivery operations could benefit from closer investigation in states with weaker on-time performance, particularly AL and MA.
-
-However, state-level order volumes vary, so smaller samples should be interpreted with care.
-
-**Delivery analysis completed.**
-
----
+State-level comparisons should also be interpreted with their different order volumes in mind.
 
 ## 7. Delivery Performance and Customer Satisfaction
 
 ### Business question
 
-Do customers who receive their orders late tend to give lower review scores?
+Do customers who receive their orders late give lower review scores than customers whose orders arrive on time?
 
-For the final analysis, I connected the orders and reviews tables using `order_id`.
+### SQL approach
 
-Some orders had multiple review records, so I first calculated the average review score for each order. I then compared those order-level scores across on-time and late deliveries.
+I connected order reviews to orders using `order_id`.
 
-I excluded orders without the required actual and estimated delivery dates.
+Because an order could have more than one review record, I first calculated an average review score for each order. I then joined those order-level scores to delivery status and calculated the average score for each group.
 
-The results were:
+This avoided giving extra weight to orders simply because they had multiple review records.
 
-| Delivery Status | Orders | Average Review Score |
+### Results
+
+| Delivery status | Orders | Average review score |
 |---|---:|---:|
 | On time | 88,168 | 4.29 |
 | Late | 7,662 | 2.57 |
 
-<text>⭐ **Key finding: Late deliveries had an average review score 1.72 points lower than on-time deliveries.**</text>
+The difference in average review score was 1.72 points.
 
-### What this tells us
+The number of orders here is lower than in the overall delivery analysis because this comparison also required a usable review score for the order.
 
-The difference is substantial and suggests a strong relationship between delivery delays and customer satisfaction.
+### Interpretation
 
-Customers whose orders arrived late tended to leave considerably lower review scores than customers who received their orders on time.
+Late deliveries were associated with considerably lower average review scores.
 
-This does not prove that late delivery was the only reason for lower ratings. Other factors, such as product quality or customer service, could also influence reviews.
+This suggests that delivery reliability is an important part of the customer experience. However, this comparison shows an association, not proof that late delivery alone caused the lower scores. Other factors may also influence customer reviews.
 
-Nevertheless, the result highlights delivery reliability as an important part of the customer experience.
+## 8. Important SQL Decisions and Concepts
 
-**Customer satisfaction analysis completed.**
+These were some of the SQL techniques and decisions that mattered most during the project:
 
----
+| Technique or decision | Why it was used |
+|---|---|
+| `JOIN` | Connected related tables to answer questions across customers, orders, products, payments and reviews. |
+| CTEs | Broke longer queries into clear, logical steps. |
+| `GROUP BY` | Aggregated records at the level required for each metric. |
+| `HAVING` | Filtered grouped results, such as customers with more than one order. |
+| `COUNT(DISTINCT ...)` | Prevented multiple item rows from being counted as separate orders. |
+| Conditional aggregation | Compared groups and calculated metrics within the same query. |
+| Window functions | Supported comparisons and analysis across ordered records. |
+| `TIMESTAMPDIFF` | Calculated delivery duration. |
+| Date filtering | Kept the analysis within the intended reporting period. |
 
-## 8. Overall Findings and Business Implications
+A recurring lesson was that correct SQL syntax is only part of the work. Understanding what each row represents, and how joins affect the number of rows, is essential for producing reliable results.
 
-Looking across the different sections, a few important themes emerged.
+## 9. Limitations
 
-**Customer retention is an opportunity.** Only a small proportion of customers made repeat purchases, yet repeat customers spent considerably more on average. Encouraging more customers to return could be worth investigating.
+There are a few limitations to keep in mind when interpreting the findings:
 
-**Sales growth was largely volume-driven.** The increase in revenue over the main analysis period came primarily from more orders rather than higher average order value.
+- The dataset covers a historical period, so the results should not be treated as a description of current marketplace performance.
+- September and October 2018 have very limited recorded order activity. The reason for this is not established by the dataset.
+- The data does not include customer acquisition or retention costs, so the financial value of repeat customers cannot be measured fully.
+- Product category revenue uses item prices and excludes freight.
+- Order-item records do not provide a direct measure of units sold.
+- The relationship between late delivery and lower review scores does not establish causation.
+- State-level delivery comparisons have different sample sizes, which affects how confidently they can be compared.
 
-**Product growth was concentrated.** The product-level investigation showed that a relatively small group of products accounted for much of the increase in order-item activity within the selected category.
+## 10. Final Reflection
 
-**Delivery reliability matters.** Although most analysed orders arrived on time, performance varied across states. Late deliveries were also associated with substantially lower customer review scores.
+This project helped me move beyond simply writing SQL queries and focus more on what the data can actually tell us.
 
-Taken together, these findings suggest that customer retention, product performance, and delivery reliability are useful areas for further business attention.
+One of the biggest lessons was the importance of understanding the structure of the data before calculating metrics. A query can run successfully and still produce misleading results if joins multiply records or if an aggregation is performed at the wrong level.
 
----
+I also learned to look beyond headline figures. For example, revenue growth was driven mainly by order volume rather than AOV, and longer delivery times did not always mean worse on-time performance.
 
-## 9. Limitations and Considerations
-
-There are a few things worth keeping in mind when interpreting the results.
-
-- **Incomplete final months:** September and October 2018 had unusually low order counts compared with August 2018. I treated these months as incomplete periods and excluded them from the main sales trend comparison.
-- **Missing payment record:** One order in the orders table did not have a matching payment record. Payment totals and average order value were therefore calculated using the 99,440 orders with payment records.
-- **Revenue is not profit:** Payment value and product price do not account for all business costs, so the analysis does not establish profitability.
-- **Product quantity:** The order items table does not contain a conventional quantity field. Order-item record counts should not be interpreted as units sold.
-- **Association is not causation:** The relationship between late deliveries and lower review scores does not prove that delivery delays alone caused lower satisfaction.
-- **Different sample sizes:** State-level comparisons should be interpreted with care because the number of orders differs considerably between states.
-
-These limitations helped me avoid drawing conclusions that the available data could not support.
-
----
-
-## 10. SQL Skills Practised
-
-Throughout the project, I worked with several SQL concepts and applied them to practical analytical questions.
-
-These included:
-
-- Exploring and validating raw datasets.
-- Joining multiple related tables.
-- Aggregating data using `GROUP BY` and aggregate functions.
-- Using Common Table Expressions (CTEs) to organise complex queries.
-- Conditional aggregation with `CASE`.
-- Working with dates and timestamps.
-- Calculating averages, percentages, and percentage changes.
-- Comparing performance across time periods and categories.
-- Analysing data at customer, order, category, and product levels.
-- Handling missing values and avoiding misleading aggregations.
-
-More importantly, I practised thinking about what each query was supposed to answer, checking whether the results made sense, and connecting the findings to business questions.
-
----
-
-## 11. Final Reflection
-
-This project gave me the opportunity to work with a larger dataset containing multiple related tables and a variety of business information.
-
-One of the biggest lessons for me was that writing a query is only part of the analytical process. Understanding how the tables relate, choosing the correct level of aggregation, checking the results, and interpreting what they mean are just as important.
-
-I also became more aware of how easily a technically valid query can produce misleading results if the relationships between tables or the meaning of a metric are not properly considered.
-
-Overall, this project helped me build on my SQL skills and, more importantly, improve the way I approach data analysis: start with a question, investigate the data, validate the findings, and explain what they mean.
+Overall, the project gave me more practice turning business questions into SQL analysis, checking the reliability of results, and explaining what the findings do and do not show.
